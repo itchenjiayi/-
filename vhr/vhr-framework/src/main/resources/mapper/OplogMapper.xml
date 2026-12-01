@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.javaboy.vhr.framework.mapper.OplogMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="org.javaboy.vhr.framework.entity.Oplog">
+        <id column="id" property="id" />
+        <result column="add_date" property="addDate" />
+        <result column="operate" property="operate" />
+        <result column="hr_id" property="hrId" />
+        <result column="hrName" property="hrName" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id, add_date, operate, hr_id
+    </sql>
+
+    <!--
+        操作日志分页查询：
+        oplog 只存 hr_id，用 LEFT JOIN 带出操作员姓名。
+        Page 参数由分页插件识别，这里不要手写 LIMIT。
+    -->
+    <select id="getOplogByPage" resultMap="BaseResultMap">
+        select o.*, h.name as hrName
+        from oplog o
+        left join hr h on o.hr_id = h.id
+        where 1 = 1
+        <if test="operate != null and operate != ''">
+            and o.operate like concat('%', #{operate}, '%')
+        </if>
+        order by o.id desc
+    </select>
+
+</mapper>

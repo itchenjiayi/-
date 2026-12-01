@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.javaboy.vhr.system.mapper.EmployeeecMapper">
+
+    <!--
+        员工奖惩结果映射：
+        数据库列是下划线命名（ec_date / ec_reason ...），
+        column 写真实列名，property 写实体属性名。
+    -->
+    <resultMap id="EmployeeecWithInfo" type="org.javaboy.vhr.system.entity.Employeeec">
+        <id column="id" property="id"/>
+        <result column="eid" property="eid"/>
+        <result column="ec_date" property="ecDate"/>
+        <result column="ec_reason" property="ecReason"/>
+        <result column="ec_point" property="ecPoint"/>
+        <result column="ec_type" property="ecType"/>
+        <result column="remark" property="remark"/>
+        <result column="employeeName" property="employeeName"/>
+        <result column="workId" property="workId"/>
+    </resultMap>
+
+    <!--
+        员工奖惩分页查询：
+        employeeec 只存 eid，用 LEFT JOIN 带出员工姓名和工号供前端展示。
+        Page 参数由 MyBatis-Plus 分页插件识别，这里不要手写 LIMIT。
+    -->
+    <select id="getEmployeeecByPage" resultMap="EmployeeecWithInfo">
+        select ec.*,
+               e.name as employeeName,
+               e.work_id as workId
+        from employeeec ec
+        left join employee e on ec.eid = e.id
+        where 1 = 1
+        <if test="eid != null">
+            and ec.eid = #{eid}
+        </if>
+        <if test="name != null and name != ''">
+            and (e.name like concat('%', #{name}, '%') or e.work_id like concat('%', #{name}, '%'))
+        </if>
+        order by ec.id desc
+    </select>
+
+</mapper>

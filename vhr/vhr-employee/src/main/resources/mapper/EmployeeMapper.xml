@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.javaboy.vhr.employee.mapper.EmployeeMapper">
+
+    <!--
+        员工联表查询结果映射：
+        数据库列名统一是下划线命名（work_id / department_id ...），
+        这里 column 必须写真实的数据库列名或 SQL 别名，property 写实体属性名。
+    -->
+    <resultMap id="EmployeeWithInfo" type="org.javaboy.vhr.employee.entity.Employee">
+        <!-- 主键 -->
+        <id column="id" property="id"/>
+        <!-- 员工姓名 -->
+        <result column="name" property="name"/>
+        <!-- 性别 -->
+        <result column="gender" property="gender"/>
+        <!-- 出生日期 -->
+        <result column="birthday" property="birthday"/>
+        <!-- 身份证号 -->
+        <result column="id_card" property="idCard"/>
+        <!-- 婚姻状况 -->
+        <result column="wedlock" property="wedlock"/>
+        <!-- 民族 id，关联 nation.id -->
+        <result column="nation_id" property="nationId"/>
+        <!-- 籍贯 -->
+        <result column="native_place" property="nativePlace"/>
+        <!-- 政治面貌 id，关联 politicsstatus.id -->
+        <result column="politic_id" property="politicId"/>
+        <!-- 邮箱 -->
+        <result column="email" property="email"/>
+        <!-- 电话号码 -->
+        <result column="phone" property="phone"/>
+        <!-- 联系地址 -->
+        <result column="address" property="address"/>
+        <!-- 部门 id，关联 department.id -->
+        <result column="department_id" property="departmentId"/>
+        <!-- 职称 id，关联 joblevel.id -->
+        <result column="job_level_id" property="jobLevelId"/>
+        <!-- 职位 id，关联 position.id -->
+        <result column="pos_id" property="posId"/>
+        <!-- 聘用形式 -->
+        <result column="engage_form" property="engageForm"/>
+        <!-- 最高学历 -->
+        <result column="tip_top_degree" property="tipTopDegree"/>
+        <!-- 专业 -->
+        <result column="specialty" property="specialty"/>
+        <!-- 毕业院校 -->
+        <result column="school" property="school"/>
+        <!-- 入职日期 -->
+        <result column="begin_date" property="beginDate"/>
+        <!-- 在职状态 -->
+        <result column="work_state" property="workState"/>
+        <!-- 工号 -->
+        <result column="work_id" property="workId"/>
+        <!-- 合同期限（年） -->
+        <result column="contract_term" property="contractTerm"/>
+        <!-- 转正时间 -->
+        <result column="conversion_time" property="conversionTime"/>
+        <!-- 离职日期 -->
+        <result column="not_work_date" property="notWorkDate"/>
+        <!-- 合同开始日期 -->
+        <result column="begin_contract" property="beginContract"/>
+        <!-- 合同结束日期 -->
+        <result column="end_contract" property="endContract"/>
+        <!-- 工龄 -->
+        <result column="work_age" property="workAge"/>
+        <!-- 以下 5 个是 JOIN 出来的展示列，对应实体里 @TableField(exist = false) 的字段 -->
+        <!-- 部门名称：d.name as departmentName -->
+        <result column="departmentName" property="departmentName"/>
+        <!-- 职称名称：j.name as jobLevelName -->
+        <result column="jobLevelName" property="jobLevelName"/>
+        <!-- 职位名称：p.name as posName -->
+        <result column="posName" property="posName"/>
+        <!-- 民族名称：n.name as nationName -->
+        <result column="nationName" property="nationName"/>
+        <!-- 政治面貌名称：ps.name as politicsName -->
+        <result column="politicsName" property="politicsName"/>
+    </resultMap>
+
+    <!-- 员工分页 + 动态条件查询：五表 LEFT JOIN，保证没有部门/职称/职位等的员工也能查出来 -->
+    <select id="getEmployeeByPage" resultMap="EmployeeWithInfo">
+        select e.*,
+               <!-- 部门名称 -->
+               d.name as departmentName,
+               <!-- 职称名称 -->
+               j.name as jobLevelName,
+               <!-- 职位名称 -->
+               p.name as posName,
+               <!-- 民族名称 -->
+               n.name as nationName,
+               <!-- 政治面貌名称 -->
+               ps.name as politicsName
+        from employee e
+                 <!-- 用 LEFT JOIN 保留所有员工 -->
+                 left join department d on e.department_id = d.id
+                 left join joblevel j on e.job_level_id = j.id
+                 left join position p on e.pos_id = p.id
+                 left join nation n on e.nation_id = n.id
+                 left join politicsstatus ps on e.politic_id = ps.id
+        <!-- where 1=1 让后面每个 if 都能直接以 and 开头 -->
+        where 1=1
+        <!-- 姓名模糊查询 -->
+        <if test="emp.name != null and emp.name != ''">
+            and e.name like concat('%', #{emp.name}, '%')
+        </if>
+        <!-- 政治面貌精确匹配 -->
+        <if test="emp.politicId != null">
+            and e.politic_id = #{emp.politicId}
+        </if>
+        <!-- 民族精确匹配 -->
+        <if test="emp.nationId != null">
+            and e.nation_id = #{emp.nationId}
+        </if>
+        <!-- 职位精确匹配 -->
+        <if test="emp.posId != null">
+            and e.pos_id = #{emp.posId}
+        </if>
+        <!-- 职称精确匹配 -->
+        <if test="emp.jobLevelId != null">
+            and e.job_level_id = #{emp.jobLevelId}
+        </if>
+        <!-- 部门精确匹配 -->
+        <if test="emp.departmentId != null">
+            and e.department_id = #{emp.departmentId}
+        </if>
+        <!-- 聘用形式精确匹配 -->
+        <if test="emp.engageForm != null and emp.engageForm != ''">
+            and e.engage_form = #{emp.engageForm}
+        </if>
+        order by e.id
+    </select>
+
+    <!-- 查询当前最大工号，Service 里再 +1 并格式化成 6 位 -->
+    <select id="getMaxWorkID" resultType="java.lang.Integer">
+        select max(work_id) from employee
+    </select>
+</mapper>

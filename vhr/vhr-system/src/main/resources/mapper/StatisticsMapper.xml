@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.javaboy.vhr.statistics.mapper.StatisticsMapper">
+
+    <!--
+        统计模块全部是只读查询：
+        - 不做分页，统计结果直接给前端图表使用
+        - 维度列统一别名 name，数值列统一别名 cnt，再由 resultMap 映射成 value
+    -->
+    <resultMap id="nameValueMap" type="org.javaboy.vhr.statistics.entity.vo.NameValueVO">
+        <result column="name" property="name"/>
+        <result column="cnt" property="value"/>
+    </resultMap>
+
+    <resultMap id="employeeScoreMap" type="org.javaboy.vhr.statistics.entity.vo.EmployeeScoreVO">
+        <result column="eid" property="eid"/>
+        <result column="name" property="name"/>
+        <result column="work_id" property="workId"/>
+        <result column="reward_points" property="rewardPoints"/>
+        <result column="punish_points" property="punishPoints"/>
+        <result column="total_points" property="totalPoints"/>
+    </resultMap>
+
+    <!-- 员工总览：一条 SQL 同时算总数、在职/离职、男女、平均年龄、平均工龄 -->
+    <select id="getEmployeeSummary" resultType="java.util.Map">
+        select count(*)                                                    total,
+               sum(case when work_state = '在职' then 1 else 0 end)        onJob,
+               sum(case when work_state = '离职' then 1 else 0 end)        offJob,
+               sum(case when gender = '男' then 1 else 0 end)              male,
+               sum(case when gender = '女' then 1 else 0 end)              female,
+               count(distinct department_id)                               departmentCount,
+               round(avg(work_age), 1)                                     avgWorkAge,
+               round(avg(timestampdiff(year, birthday, curdate())), 1)     avgAge
+        from employee
+    </select>
+
+    <select id="getGenderDistribution" resultMap="nameValueMap">
+        select gender name, count(*) cnt
+        from employee
+        where gender is not null
+        group by gender
+        order by cnt desc
+    </select>
+
+    <!-- 以 department 为主表，保证没有员工的部门也能统计出 0 -->
+    <select id="getDepartmentDistribution" resultMap="nameValueMap">
+        select d.name name, count(e.id) cnt
+        from department d
+                 left join employee e on e.department_id = d.id
+        group by d.id, d.name
+        order by cnt desc
+    </select>
+
+    <select id="getJobLevelDistribution" resultMap="nameValueMap">
+        select j.name name, count(e.id) cnt
+        from joblevel j
+                 left join employee e on e.job_level_id = j.id
+        group by j.id, j.name
+        order by cnt desc
+    </select>
+
+    <select id="getEducationDistribution" resultMap="nameValueMap">
+        select coalesce(tip_top_degree, '未填写') name, count(*) cnt
+        from employee
+        group by coalesce(tip_top_degree, '未填写')
+        order by cnt desc
+    </select>
+
+    <!-- 先按周岁分桶，再按 bucket 的固定顺序排序。
+         注意：employee 本身有 name 列，GROUP BY 不能直接写 name，否则会按员工姓名分组 -->
+    <select id="getAgeDistribution" resultMap="nameValueMap">
+        select name, count(*) cnt
+        from (
+            select case
+                       when timestampdiff(year, birthday, curdate()) &lt; 25 then '25岁以下'
+                       when timestampdiff(year, birthday, curdate()) &lt; 35 then '25-34岁'
+                       when timestampdiff(year, birthday, curdate()) &lt; 45 then '35-44岁'
+                       when timestampdiff(year, birthday, curdate()) &lt; 55 then '45-54岁'
+                       else '55岁及以上'
+                       end name
+            from employee
+            where birthday is not null
+        ) t
+        group by name
+        order by field(name, '25岁以下', '25-34岁', '35-44岁', '45-54岁', '55岁及以上')
+    </select>
+
+    <select id="getWorkAgeDistribution" resultMap="nameValueMap">
+        select name, count(*) cnt
+        from (
+            select case
+                       when work_age is null then '未填写'
+                       when work_age &lt; 1 then '1年以下'
+                       when work_age &lt; 3 then '1-3年'
+                       when work_age &lt; 5 then '3-5年'
+                       when work_age &lt; 10 then '5-10年'
+                       else '10年以上'
+                       end name
+            from employee
+        ) t
+        group by name
+        order by field(name, '1年以下', '1-3年', '3-5年', '5-10年', '10年以上', '未填写')
+    </select>
+
+    <select id="getMarriageDistribution" resultMap="nameValueMap">
+        select coalesce(wedlock, '未填写') name, count(*) cnt
+        from employee
+        group by coalesce(wedlock, '未填写')
+        order by cnt desc
+    </select>
+
+    <select id="getPoliticalDistribution" resultMap="nameValueMap">
+        select coalesce(p.name, '未填写') name, count(*) cnt
+        from employee e
+                 left join politicsstatus p on e.politic_id = p.id
+        group by p.id, p.name
+        order by cnt desc
+    </select>
+
+    <!-- 入职趋势：按年份统计，前端可做折线图 -->
+    <select id="getHireTrend" resultMap="nameValueMap">
+        select date_format(begin_date, '%Y') name, count(*) cnt
+        from employee
+        where begin_date is not null
+        group by date_format(begin_date, '%Y')
+        order by name
+    </select>
+
+    <!-- 奖惩总览：没有数据时 coalesce 保证返回 0 而不是 null -->
+    <select id="getScoreSummary" resultType="java.util.Map">
+        select count(*)                                                          totalRecords,
+               coalesce(sum(case when ec_type = 0 then 1 else 0 end), 0)         rewardCount,
+               coalesce(sum(case when ec_type = 1 then 1 else 0 end), 0)         punishCount,
+               coalesce(sum(case when ec_type = 0 then ec_point else 0 end), 0)  rewardPoints,
+               coalesce(sum(case when ec_type = 1 then ec_point else 0 end), 0)  punishPoints
+        from employeeec
+    </select>
+
+    <!-- 固定返回两行，前端饼图不会因为某一类为 0 而缺项 -->
+    <select id="getScoreTypeDistribution" resultMap="nameValueMap">
+        select '奖励' name, count(case when ec_type = 0 then 1 end) cnt
+        from employeeec
+        union all
+        select '惩罚' name, count(case when ec_type = 1 then 1 end) cnt
+        from employeeec
+    </select>
+
+    <!-- 员工积分排行：奖励正分，惩罚负分，按总积分倒序 -->
+    <select id="getEmployeeScoreTop" resultMap="employeeScoreMap">
+        select e.id                                                             eid,
+               e.name                                                           name,
+               e.work_id                                                        work_id,
+               coalesce(sum(case when ec.ec_type = 0 then ec.ec_point else 0 end), 0)  reward_points,
+               coalesce(sum(case when ec.ec_type = 1 then ec.ec_point else 0 end), 0)  punish_points,
+               coalesce(sum(case when ec.ec_type = 0 then ec.ec_point else -ec.ec_point end), 0) total_points
+        from employeeec ec
+                 join employee e on ec.eid = e.id
+        group by e.id, e.name, e.work_id
+        order by total_points desc
+        limit 20
+    </select>
+
+    <!-- 近 12 个月奖惩积分趋势 -->
+    <select id="getScoreMonthlyTrend" resultMap="nameValueMap">
+        select date_format(ec_date, '%Y-%m') name,
+               sum(case when ec_type = 0 then ec_point else -ec_point end) cnt
+        from employeeec
+        where ec_date is not null
+          and ec_date >= date_sub(curdate(), interval 12 month)
+        group by date_format(ec_date, '%Y-%m')
+        order by name
+    </select>
+
+    <!-- 人事记录类型分布：培训 / 调动 / 调薪 / 考评 / 奖惩 -->
+    <select id="getRecordTypeDistribution" resultMap="nameValueMap">
+        select '培训' name, count(*) cnt from employeetrain
+        union all
+        select '调动' name, count(*) cnt from employeeremove
+        union all
+        select '调薪' name, count(*) cnt from adjustsalary
+        union all
+        select '考评' name, count(*) cnt from appraise
+        union all
+        select '奖惩' name, count(*) cnt from employeeec
+    </select>
+
+    <!-- 近 12 个月人事记录趋势：把各业务表的日期字段 union 到一起再按月聚合 -->
+    <select id="getRecordMonthlyTrend" resultMap="nameValueMap">
+        select date_format(d, '%Y-%m') name, count(*) cnt
+        from (
+            select train_date d from employeetrain where train_date is not null
+            union all
+            select remove_date d from employeeremove where remove_date is not null
+            union all
+            select as_date d from adjustsalary where as_date is not null
+            union all
+            select app_date d from appraise where app_date is not null
+            union all
+            select ec_date d from employeeec where ec_date is not null
+        ) t
+        where d >= date_sub(curdate(), interval 12 month)
+        group by date_format(d, '%Y-%m')
+        order by name
+    </select>
+
+</mapper>

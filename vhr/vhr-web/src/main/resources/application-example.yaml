@@ -1,0 +1,41 @@
+server:
+  port: 8081
+
+spring:
+  datasource:
+    username: root
+    password: replace-with-database-password
+    url: jdbc:mysql://localhost:3306/vhr2024?serverTimezone=Asia/Shanghai&useUnicode=true&characterEncoding=utf8mb4
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      database: 0
+      timeout: 3000ms
+
+vhr:
+  backup-dir: ./backup
+  mysqldump: mysqldump
+  mysql: mysql
+  init-script: ./vhr/vhr2024_2024-01-09.sql
+  cors:
+    allowed-origins: http://localhost:5173,http://127.0.0.1:5173
+  jwt:
+    secret: replace-with-a-random-secret-of-at-least-32-characters
+    expiration: 86400000
+  login-limit:
+    max-attempts: 5
+    window-seconds: 300
+    trust-forwarded-for: false
+    trusted-proxies: 127.0.0.1
+  captcha:
+    ttl-seconds: 300
+    rate-limit-per-minute: 60
+    rate-limit-window-seconds: 60
+  dict-cache:
+    ttl-seconds: 600
+    ttl-jitter-seconds: 120
+    null-ttl-seconds: 30
+    lock-ttl-seconds: 5
+    lock-wait-millis: 50
+    lock-wait-attempts: 40

@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.javaboy.vhr.salary.mapper.EmpsalaryMapper">
+
+    <!-- 员工薪资联表查询结果映射：employee + empsalary + salary + 部门/职称/职位 -->
+    <resultMap id="EmpsalaryWithInfo" type="org.javaboy.vhr.salary.entity.Empsalary">
+        <id column="id" property="id"/>
+        <result column="eid" property="eid"/>
+        <result column="sid" property="sid"/>
+        <result column="workId" property="workId"/>
+        <result column="name" property="name"/>
+        <result column="email" property="email"/>
+        <result column="phone" property="phone"/>
+        <result column="departmentName" property="departmentName"/>
+        <result column="jobLevelName" property="jobLevelName"/>
+        <result column="posName" property="posName"/>
+        <result column="salaryName" property="salaryName"/>
+        <result column="basicSalary" property="basicSalary"/>
+        <result column="bonus" property="bonus"/>
+        <result column="lunchSalary" property="lunchSalary"/>
+        <result column="trafficSalary" property="trafficSalary"/>
+        <result column="allSalary" property="allSalary"/>
+        <result column="pensionBase" property="pensionBase"/>
+        <result column="pensionPer" property="pensionPer"/>
+        <result column="createDate" property="createDate"/>
+        <result column="medicalBase" property="medicalBase"/>
+        <result column="medicalPer" property="medicalPer"/>
+        <result column="accumulationFundBase" property="accumulationFundBase"/>
+        <result column="accumulationFundPer" property="accumulationFundPer"/>
+    </resultMap>
+
+    <!-- 公共查询列：数据库列是下划线命名，统一别名成实体里的驼峰字段 -->
+    <sql id="salaryColumns">
+        e.id as eid,
+        e.work_id as workId,
+        e.name,
+        e.email,
+        e.phone,
+        d.name as departmentName,
+        j.name as jobLevelName,
+        p.name as posName,
+        s.id as sid,
+        s.name as salaryName,
+        s.basic_salary as basicSalary,
+        s.bonus,
+        s.lunch_salary as lunchSalary,
+        s.traffic_salary as trafficSalary,
+        s.all_salary as allSalary,
+        s.pension_base as pensionBase,
+        s.pension_per as pensionPer,
+        s.create_date as createDate,
+        s.medical_base as medicalBase,
+        s.medical_per as medicalPer,
+        s.accumulation_fund_base as accumulationFundBase,
+        s.accumulation_fund_per as accumulationFundPer
+    </sql>
+
+    <sql id="salaryJoins">
+        from employee e
+                 left join empsalary es on e.id = es.eid
+                 left join salary s on es.sid = s.id
+                 left join department d on e.department_id = d.id
+                 left join joblevel j on e.job_level_id = j.id
+                 left join position p on e.pos_id = p.id
+    </sql>
+
+    <!-- 员工薪资分页查询：LEFT JOIN 保证没配账套的员工也能显示出来 -->
+    <select id="getEmployeeSalaryByPage" resultMap="EmpsalaryWithInfo">
+        select <include refid="salaryColumns"/>
+        <include refid="salaryJoins"/>
+        order by e.id
+    </select>
+
+    <!-- 工资表分页查询：没配置账套的员工也显示，其账套/工资字段为 null -->
+    <select id="getSalaryTable" resultMap="EmpsalaryWithInfo">
+        select <include refid="salaryColumns"/>
+        <include refid="salaryJoins"/>
+        order by e.id
+    </select>
+
+    <!-- 工资表查询：支持按姓名/工号、部门筛选 -->
+    <select id="getSalarySearch" resultMap="EmpsalaryWithInfo">
+        select <include refid="salaryColumns"/>
+        <include refid="salaryJoins"/>
+        where 1 = 1
+        <if test="name != null and name != ''">
+            and (e.name like concat('%', #{name}, '%') or e.work_id like concat('%', #{name}, '%'))
+        </if>
+        <if test="departmentId != null">
+            and e.department_id = #{departmentId}
+        </if>
+        order by e.id
+    </select>
+
+    <!-- 月末处理：按当前工资账套汇总应发、各项扣款与实发 -->
+    <select id="getMonthSummary" resultType="java.util.Map">
+        select count(distinct e.id)                                                              employeeCount,
+               count(es.sid)                                                                     salaryRecordCount,
+               round(coalesce(sum(coalesce(s.basic_salary, 0)), 0), 2)                           totalBasicSalary,
+               round(coalesce(sum(coalesce(s.bonus, 0)), 0), 2)                                  totalBonus,
+               round(coalesce(sum(coalesce(s.lunch_salary, 0)), 0), 2)                           totalLunchSalary,
+               round(coalesce(sum(coalesce(s.traffic_salary, 0)), 0), 2)                         totalTrafficSalary,
+               round(coalesce(sum(coalesce(s.basic_salary, 0) + coalesce(s.bonus, 0)
+                            + coalesce(s.lunch_salary, 0) + coalesce(s.traffic_salary, 0)), 0), 2) totalGrossSalary,
+               round(coalesce(sum(coalesce(s.pension_base, 0) * coalesce(s.pension_per, 0)), 0), 2) totalPension,
+               round(coalesce(sum(coalesce(s.medical_base, 0) * coalesce(s.medical_per, 0)), 0), 2) totalMedical,
+               round(coalesce(sum(coalesce(s.accumulation_fund_base, 0)
+                            * coalesce(s.accumulation_fund_per, 0)), 0), 2)                        totalAccumulationFund,
+               round(coalesce(sum(coalesce(s.basic_salary, 0) + coalesce(s.bonus, 0)
+                            + coalesce(s.lunch_salary, 0) + coalesce(s.traffic_salary, 0)
+                            - coalesce(s.pension_base, 0) * coalesce(s.pension_per, 0)
+                            - coalesce(s.medical_base, 0) * coalesce(s.medical_per, 0)
+                            - coalesce(s.accumulation_fund_base, 0)
+                            * coalesce(s.accumulation_fund_per, 0)), 0), 2)                        totalNetSalary
+        from employee e
+                 left join empsalary es on e.id = es.eid
+                 left join salary s on es.sid = s.id
+    </select>
+
+</mapper>

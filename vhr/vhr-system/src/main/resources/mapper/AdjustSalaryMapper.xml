@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.javaboy.vhr.system.mapper.AdjustSalaryMapper">
+
+    <resultMap id="AdjustSalaryWithInfo" type="org.javaboy.vhr.system.entity.AdjustSalary">
+        <id column="id" property="id"/>
+        <result column="eid" property="eid"/>
+        <result column="as_date" property="asDate"/>
+        <result column="before_salary" property="beforeSalary"/>
+        <result column="after_salary" property="afterSalary"/>
+        <result column="reason" property="reason"/>
+        <result column="remark" property="remark"/>
+        <result column="employee_name" property="employeeName"/>
+        <result column="work_id" property="workId"/>
+    </resultMap>
+
+    <!-- 调薪记录分页：带出员工姓名和工号 -->
+    <select id="getAdjustSalaryByPage" resultMap="AdjustSalaryWithInfo">
+        select a.id,
+               a.eid,
+               a.as_date,
+               a.before_salary,
+               a.after_salary,
+               a.reason,
+               a.remark,
+               e.name as employee_name,
+               e.work_id
+        from adjustsalary a
+                 left join employee e on a.eid = e.id
+        where 1 = 1
+        <if test="eid != null">
+            and a.eid = #{eid}
+        </if>
+        <if test="name != null and name != ''">
+            and (e.name like concat('%', #{name}, '%') or e.work_id like concat('%', #{name}, '%'))
+        </if>
+        order by a.id desc
+    </select>
+
+</mapper>

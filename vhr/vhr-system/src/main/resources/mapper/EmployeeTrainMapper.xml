@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.javaboy.vhr.system.mapper.EmployeeTrainMapper">
+
+    <resultMap id="EmployeeTrainWithInfo" type="org.javaboy.vhr.system.entity.EmployeeTrain">
+        <id column="id" property="id"/>
+        <result column="eid" property="eid"/>
+        <result column="train_date" property="trainDate"/>
+        <result column="train_content" property="trainContent"/>
+        <result column="remark" property="remark"/>
+        <result column="employee_name" property="employeeName"/>
+        <result column="work_id" property="workId"/>
+    </resultMap>
+
+    <!-- 培训记录分页：employeetrain 只存 eid，LEFT JOIN employee 带出姓名和工号 -->
+    <select id="getEmployeeTrainByPage" resultMap="EmployeeTrainWithInfo">
+        select t.id,
+               t.eid,
+               t.train_date,
+               t.train_content,
+               t.remark,
+               e.name as employee_name,
+               e.work_id
+        from employeetrain t
+                 left join employee e on t.eid = e.id
+        where 1 = 1
+        <if test="eid != null">
+            and t.eid = #{eid}
+        </if>
+        <if test="name != null and name != ''">
+            and (e.name like concat('%', #{name}, '%') or e.work_id like concat('%', #{name}, '%'))
+        </if>
+        order by t.id desc
+    </select>
+
+</mapper>

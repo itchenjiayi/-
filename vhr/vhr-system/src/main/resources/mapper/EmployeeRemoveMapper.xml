@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.javaboy.vhr.system.mapper.EmployeeRemoveMapper">
+
+    <resultMap id="EmployeeRemoveWithInfo" type="org.javaboy.vhr.system.entity.EmployeeRemove">
+        <id column="id" property="id"/>
+        <result column="eid" property="eid"/>
+        <result column="after_dep_id" property="afterDepId"/>
+        <result column="after_job_id" property="afterJobId"/>
+        <result column="remove_date" property="removeDate"/>
+        <result column="reason" property="reason"/>
+        <result column="remark" property="remark"/>
+        <result column="employee_name" property="employeeName"/>
+        <result column="work_id" property="workId"/>
+        <result column="after_dep_name" property="afterDepName"/>
+        <result column="after_job_name" property="afterJobName"/>
+    </resultMap>
+
+    <!-- 调动记录分页：带出员工姓名/工号、调动后部门/职称名称 -->
+    <select id="getEmployeeRemoveByPage" resultMap="EmployeeRemoveWithInfo">
+        select r.id,
+               r.eid,
+               r.after_dep_id,
+               r.after_job_id,
+               r.remove_date,
+               r.reason,
+               r.remark,
+               e.name as employee_name,
+               e.work_id,
+               d.name as after_dep_name,
+               j.name as after_job_name
+        from employeeremove r
+                 left join employee e on r.eid = e.id
+                 left join department d on r.after_dep_id = d.id
+                 left join joblevel j on r.after_job_id = j.id
+        where 1 = 1
+        <if test="eid != null">
+            and r.eid = #{eid}
+        </if>
+        <if test="name != null and name != ''">
+            and (e.name like concat('%', #{name}, '%') or e.work_id like concat('%', #{name}, '%'))
+        </if>
+        order by r.id desc
+    </select>
+
+</mapper>
